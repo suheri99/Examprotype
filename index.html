@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mode Ujian Resmi — Builder + Auto-Lock & Pelanggaran</title>
+<style>
+  :root{--accent:#0b74de;--danger:#dc2626;--bg:#f4f7fb}
+  *{box-sizing:border-box}
+  body{font-family:Inter,system-ui,Segoe UI,Arial;background:var(--bg);margin:0;padding:18px}
+  .wrap{max-width:1100px;margin:0 auto}
+  .card{background:#fff;border-radius:12px;padding:16px;border:1px solid #e6eef8;box-shadow:0 8px 24px rgba(8,20,40,0.04);margin-bottom:16px}
+  h1{margin:6px 0}
+  label{display:block;margin:8px 0 6px;font-weight:600}
+  input[type=text],input[type=number],textarea,select{width:100%;padding:8px;border-radius:8px;border:1px solid #dfeaf7}
+  textarea{min-height:72px}
+  .row{display:flex;gap:12px}
+  .col{flex:1}
+  button{background:var(--accent);color:#fff;padding:8px 12px;border:0;border-radius:8px;cursor:pointer}
+  .secondary{background:#eef5fb;color:var(--accent)}
+  .warn{color:#b45309}
+  .danger{color:var(--danger)}
+  .exam-screen{display:none}
+  .exam-active .exam-screen{display:block}
+  .center{display:flex;align-items:center;justify-content:center}
+  .big{font-size:18px;font-weight:700}
+  .meta{font-size:13px;color:#556}
+  .locked{background:#fff3f3;border:1px solid #ffd6d6;padding:12px;border-radius:8px}
+  pre{background:#fbfdff;padding:10px;border-radius:6px;border:1px solid #eef3fb;overflow:auto}
+  .choices{display:flex;gap:8px;flex-wrap:wrap}
+  .choice{flex:1;min-width:110px}
+  .uploaded-preview{max-height:120px;object-fit:contain;border-radius:6px;margin-top:6px}
+  .question-list{max-height:260px;overflow:auto;margin-top:8px;border-top:1px dashed #eef3fb;padding-top:8px}
+  .qitem{padding:8px;border-bottom:1px dashed #f0f4f8}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Mode Ujian Resmi — Builder & Lock</h1>
+    <p class="meta">Buat soal (MCQ / Esai), upload gambar, atur pilihan A–E, dan jalankan Mode Ujian Resmi dengan auto-lock & laporan pelanggaran.</p>
+
+    <div class="row">
+      <div class="col">
+        <label for="examTitle">Judul Ujian</label>
+        <input id="examTitle" placeholder="Contoh: Ujian Tengah Semester" />
+      </div>
+      <div class="col">
+        <label for="maxViolations">Maksimal Pelanggaran sebelum dikunci</label>
+        <input id="maxViolations" type="number" value="2" min="1" />
+      </div>
+    </div>
+
+    <label for="scriptUrl">Google Apps Script Endpoint (Web App POST)</label>
+    <input id="scriptUrl" placeholder="https://script.google.com/macros/s/AKfycbzT82tdretlkCUnTM1Al26Rctis88t350QqRAbL-5TcP_W7BKfn8EIKZE1R_1f74PXV/exec" />
+
+    <label for="timePerQ">Waktu default per soal (detik)</label>
+    <input id="timePerQ" type="number" value="60" min="5" />
+
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button id="startExam" class="secondary">Mulai Mode Ujian</button>
+      <button id="exportQs" class="secondary">Export Soal (JSON)</button>
+      <button id="importQs" class="secondary">Import Soal (JSON)</button>
+      <button id="resetAll" class="secondary">Reset Soal</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Buat / Edit Soal</h3>
+    <label for="qType">Tipe Soal</label>
+    <select id="qType">
+      <option value="mcq">Pilihan Ganda (A–E)</option>
+      <option value="essay">Esei (jawaban teks panjang)</option>
+    </select>
+
+    <label for="questionText">Teks Soal</label>
+    <textarea id="questionText" placeholder="Ketik soal di sini..."></textarea>
+
+    <label for="imageUpload">Upload Gambar (opsional)</label>
+    <input id="imageUpload" type="file" accept="image/*" />
+    <img id="imgPreview" class="uploaded-preview hidden" alt="preview" />
+
+    <div id="mcqArea">
+      <label>Pilihan Jawaban (A - E)</label>
+      <div class="choices">
+        <input class="choice" id="optA" placeholder="A. ..." type="text" />
+        <input class="choice" id="optB" placeholder="B. ..." type="text" />
+        <input class="choice" id="optC" placeholder="C. ..." type="text" />
+        <input class="choice" id="optD" placeholder="D. ..." type="text" />
+        <input class="choice" id="optE" placeholder="E. ..." type="text" />
+      </div>
+
+      <label for="correct">Jawaban Benar</label>
+      <select id="correct">
+        <option value="A">A</option>
+        <option value="B">B</option>
+        <option value="C">C</option>
+        <option value="D">D</option>
+        <option value="E">E</option>
+      </select>
+    </div>
+
+    <div id="essayNote" class="hidden">
+      <label for="essaySample">Petunjuk Esai (opsional)</label>
+      <textarea id="essaySample" placeholder="Tampilkan petunjuk atau contoh jawaban untuk soal esai"></textarea>
+    </div>
+
+    <label for="timeLimit">Waktu (detik) untuk soal ini</label>
+    <input id="timeLimit" type="number" value="60" min="5" />
+
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button id="addQuestion">Tambahkan / Simpan Soal</button>
+      <button id="clearForm" class="secondary">Kosongkan</button>
+    </div>
+
+    <div class="question-list" id="questionList"></div>
+  </div>
+
+  <div class="card exam-screen" id="examScreen">
+    <div id="examHeader" style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <div class="big" id="examTitleDisplay"></div>
+        <div class="meta">Soal <span id="qNo">1</span> / <span id="qTotal">0</span> • Waktu tersisa: <span id="timeLeft">0</span>s</div>
+      </div>
+      <div>
+        <div class="meta">Pelanggaran: <span id="violCount">0</span> / <span id="violMax">2</span></div>
+      </div>
+    </div>
+
+    <hr />
+
+    <div id="qArea">
+      <div id="qText" style="font-weight:600;margin-bottom:12px"></div>
+      <div id="qImage"></div>
+      <div id="qChoices" style="margin-top:12px"></div>
+      <div id="essayArea" style="margin-top:12px;display:none">
+        <label for="essayAnswer">Jawaban Esai</label>
+        <textarea id="essayAnswer"></textarea>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button id="submitAns">Kirim Jawaban</button>
+        <button id="skipQ" class="secondary">Lewati</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="lockedScreen" style="display:none">
+    <div class="locked center" style="flex-direction:column;gap:10px">
+      <div class="danger big">Ujian Dikunci</div>
+      <div class="meta">Terjadi pelanggaran berulang. Silakan hubungi pengawas.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Google Apps Script — contoh Code.gs</h3>
+    <pre>// Paste ini di Apps Script editor dan deploy sebagai Web App (POST, Execute as: Me)
+function doPost(e){
+  try{
+    var ss = SpreadsheetApp.openById('PASTE_SHEET_ID');
+    var sheet = ss.getSheets()[0];
+    var data = JSON.parse(e.postData.contents);
+    // data: {examTitle:'', studentId:'', qIndex:1, type:'mcq'|'essay'|'violation'|'lock', question:'...', selected:'A', answer:'', timeTaken:12, violations:[{time:'...', type:'...'}]}
+    sheet.appendRow([new Date(), data.examTitle||'', data.studentId||'', data.qIndex||'', data.type||'', data.question||'', data.selected||'', data.answer||'', data.timeTaken||'', JSON.stringify(data.violations||[]) ]);
+    return ContentService.createTextOutput(JSON.stringify({status:'ok'})).setMimeType(ContentService.MimeType.JSON);
+  }catch(err){
+    return ContentService.createTextOutput(JSON.stringify({status:'error',message:err.message})).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+</pre>
+    <p class="meta">Catatan: jika ingin menyimpan gambar jawaban atau file, Apps Script perlu menyesuaikan untuk menerima multipart/form-data atau menyimpan base64 ke Drive.</p>
+  </div>
+</div>
+
+<script>
+// Unified builder + official exam mode
+const qTypeEl = document.getElementById('qType');
+const questionText = document.getElementById('questionText');
+const imageUpload = document.getElementById('imageUpload');
+const imgPreview = document.getElementById('imgPreview');
+const mcqArea = document.getElementById('mcqArea');
+const essayNote = document.getElementById('essayNote');
+const essaySample = document.getElementById('essaySample');
+const opts = ['optA','optB','optC','optD','optE'].map(id=>document.getElementById(id));
+const correct = document.getElementById('correct');
+const timeLimit = document.getElementById('timeLimit');
+const addQuestion = document.getElementById('addQuestion');
+const clearForm = document.getElementById('clearForm');
+const questionList = document.getElementById('questionList');
+const exportQs = document.getElementById('exportQs');
+const importQs = document.getElementById('importQs');
+const resetAll = document.getElementById('resetAll');
+
+const examTitle = document.getElementById('examTitle');
+const maxViolationsEl = document.getElementById('maxViolations');
+const scriptUrlInput = document.getElementById('scriptUrl');
+const timePerQ = document.getElementById('timePerQ');
+const startExam = document.getElementById('startExam');
+
+const examScreen = document.getElementById('examScreen');
+const examTitleDisplay = document.getElementById('examTitleDisplay');
+const qNoEl = document.getElementById('qNo');
+const qTotalEl = document.getElementById('qTotal');
+const timeLeftEl = document.getElementById('timeLeft');
+const violCountEl = document.getElementById('violCount');
+const violMaxEl = document.getElementById('violMax');
+const qTextEl = document.getElementById('qText');
+const qChoicesEl = document.getElementById('qChoices');
+const qImageEl = document.getElementById('qImage');
+const essayArea = document.getElementById('essayArea');
+const essayAnswer = document.getElementById('essayAnswer');
+const submitAns = document.getElementById('submitAns');
+const skipQ = document.getElementById('skipQ');
+const lockedScreen = document.getElementById('lockedScreen');
+
+let questions = JSON.parse(localStorage.getItem('official.exam.questions')||'[]');
+let uploadingImageBase64 = null;
+let current = 0; let timerId=null; let timeLeft=0; let violations=[]; let violCount=0; let maxViolations=2; let studentId='student-unknown';
+
+// UI: type switch
+qTypeEl.addEventListener('change', ()=>{ if(qTypeEl.value === 'mcq'){ mcqArea.classList.remove('hidden'); essayNote.classList.add('hidden'); } else { mcqArea.classList.add('hidden'); essayNote.classList.remove('hidden'); } });
+
+imageUpload.addEventListener('change',()=>{ const f=imageUpload.files[0]; if(!f)return; const reader=new FileReader(); reader.onload=ev=>{ uploadingImageBase64=ev.target.result; imgPreview.src=uploadingImageBase64; imgPreview.classList.remove('hidden'); }; reader.readAsDataURL(f); });
+
+function renderList(){ questionList.innerHTML=''; if(questions.length===0) questionList.innerHTML='<div class="meta">Belum ada soal.</div>';
+  questions.forEach((q,i)=>{ const div = document.createElement('div'); div.className='qitem'; div.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>${i+1}.</strong> (${q.type}) ${escapeHtml(q.text.substring(0,120))}</div><div><button data-i='${i}' class='secondary edit'>Edit</button> <button data-i='${i}' class='secondary del'>Hapus</button></div></div>`; if(q.img){ const im=document.createElement('img'); im.src=q.img; im.className='uploaded-preview'; div.appendChild(im);} questionList.appendChild(div); });
+  questionList.querySelectorAll('.del').forEach(b=>b.onclick=e=>{ const i=+e.target.dataset.i; questions.splice(i,1); saveQs(); renderList(); });
+  questionList.querySelectorAll('.edit').forEach(b=>b.onclick=e=>{ const i=+e.target.dataset.i; loadToForm(i); });
+}
+
+function saveQs(){ localStorage.setItem('official.exam.questions', JSON.stringify(questions)); }
+function resetForm(){ questionText.value=''; uploadingImageBase64=null; imgPreview.src=''; imgPreview.classList.add('hidden'); opts.forEach(o=>o.value=''); correct.value='A'; timeLimit.value = timePerQ.value || 60; essaySample.value=''; qTypeEl.value='mcq'; mcqArea.classList.remove('hidden'); essayNote.classList.add('hidden'); }
+
+function loadToForm(i){ const q = questions[i]; qTypeEl.value = q.type||'mcq'; if(q.type==='mcq'){ mcqArea.classList.remove('hidden'); essayNote.classList.add('hidden'); } else { mcqArea.classList.add('hidden'); essayNote.classList.remove('hidden'); } questionText.value = q.text; opts[0].value = q.choices?.A||''; opts[1].value = q.choices?.B||''; opts[2].value = q.choices?.C||''; opts[3].value = q.choices?.D||''; opts[4].value = q.choices?.E||''; correct.value = q.answer||'A'; timeLimit.value = q.time|| timePerQ.value; essaySample.value = q.sample||''; if(q.img){ uploadingImageBase64=q.img; imgPreview.src=q.img; imgPreview.classList.remove('hidden'); } window.scrollTo({top:0,behavior:'smooth'}); }
+
+addQuestion.addEventListener('click', ()=>{ const type = qTypeEl.value; const text = questionText.value.trim(); if(!text){ alert('Tolong isi teks soal'); return; } const q = {type, text, img: uploadingImageBase64, time: Math.max(5, parseInt(timeLimit.value)||60)}; if(type==='mcq'){ q.choices = {A:opts[0].value, B:opts[1].value, C:opts[2].value, D:opts[3].value, E:opts[4].value}; q.answer = correct.value; } else { q.sample = essaySample.value; } questions.push(q); saveQs(); renderList(); resetForm(); });
+clearForm.addEventListener('click', resetForm);
+
+// export/import
+exportQs.addEventListener('click', ()=>{ const dataStr = JSON.stringify(questions, null, 2); const blob = new Blob([dataStr],{type:'application/json'}); const a=document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'questions.json'; a.click(); });
+importQs.addEventListener('click', ()=>{ const inp = document.createElement('input'); inp.type='file'; inp.accept='.json'; inp.onchange = e=>{ const f = e.target.files[0]; const r = new FileReader(); r.onload = ev=>{ try{ const imported = JSON.parse(ev.target.result); if(Array.isArray(imported)){ questions = imported; saveQs(); renderList(); alert('Diimport.'); } else alert('Format JSON tidak sesuai'); }catch(err){ alert('File JSON tidak valid'); } }; r.readAsText(f); }; inp.click(); });
+resetAll.addEventListener('click', ()=>{ if(confirm('Hapus semua soal?')){ questions=[]; saveQs(); renderList(); } });
+
+// exam logic
+startExam.addEventListener('click', async ()=>{ if(questions.length===0){ alert('Tambahkan setidaknya satu soal.'); return; } maxViolations = Math.max(1, parseInt(maxViolationsEl.value)||2); violMaxEl.innerText = maxViolations; violations = []; violCount=0; violCountEl.innerText = violCount; studentId = prompt('Masukkan ID peserta (mis. nomor induk) untuk dicatat:', 'siswa-1') || 'siswa-1'; examTitleDisplay.innerText = examTitle.value || 'Ujian Resmi'; qTotalEl.innerText = questions.length; document.body.classList.add('exam-active'); await tryEnterFullScreen(); bindExamListeners(); current = 0; showQuestion(current); });
+
+function bindExamListeners(){ window.addEventListener('blur', onBlur); document.addEventListener('visibilitychange', onVisibilityChange); document.addEventListener('fullscreenchange', onFsChange); window.addEventListener('keydown', onKeyDown); window.addEventListener('beforeunload', beforeUnloadHandler); }
+function unbindExamListeners(){ window.removeEventListener('blur', onBlur); document.removeEventListener('visibilitychange', onVisibilityChange); document.removeEventListener('fullscreenchange', onFsChange); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('beforeunload', beforeUnloadHandler); }
+
+function onBlur(){ recordViolation('blur'); }
+function onVisibilityChange(){ if(document.visibilityState !== 'visible') recordViolation('visibilitychange'); }
+function onFsChange(){ if(!document.fullscreenElement) recordViolation('fullscreen_exit'); }
+function onKeyDown(e){ if(e.key === 'Escape') recordViolation('esc'); if(e.ctrlKey && (e.key === 'Tab' || e.key === 't')) recordViolation('ctrl_tab_or_ctrl_t'); if(e.metaKey && (e.key === 'Tab')) recordViolation('meta_tab'); }
+function beforeUnloadHandler(e){ e.preventDefault(); e.returnValue=''; recordViolation('beforeunload'); }
+
+function recordViolation(type){ const v = {time: new Date().toISOString(), type}; violations.push(v); violCount++; violCountEl.innerText = violCount; sendViolationLog(v); autoSubmitCurrent('violation:'+type); if(violCount >= maxViolations){ lockExam(); } }
+
+async function sendViolationLog(v){ const url = scriptUrlInput.value.trim(); if(!url) return; const payload = {examTitle: examTitle.value||'Ujian Resmi', studentId, qIndex: current+1, type:'violation', question:questions[current].text, selected:'', answer:'', timeTaken: (questions[current].time - timeLeft), violations}; try{ await fetch(url, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); }catch(e){ console.warn('Gagal kirim log', e); } }
+
+async function autoSubmitCurrent(note){ const payload = collectAnswer(); payload.note = note || ''; await sendAnswer(payload); }
+
+function lockExam(){ unbindExamListeners(); clearInterval(timerId); document.body.classList.remove('exam-active'); examScreen.style.display='none'; lockedScreen.style.display='block'; sendFinalLock(); }
+async function sendFinalLock(){ const url = scriptUrlInput.value.trim(); if(!url) return; const payload = {examTitle: examTitle.value||'Ujian Resmi', studentId, qIndex: current+1, type:'lock', question:questions[current]?.text||'', selected:'', answer:'', timeTaken:(questions[current]?.time - timeLeft)||0, violations}; try{ await fetch(url, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); }catch(e){ console.warn('Gagal kirim lock', e); } }
+
+function showQuestion(i){ examScreen.style.display='block'; lockedScreen.style.display='none'; const q = questions[i]; qNoEl.innerText = i+1; qTextEl.innerText = q.text; qImageEl.innerHTML=''; qChoicesEl.innerHTML=''; essayArea.style.display='none'; essayAnswer.value=''; if(q.img){ const im=document.createElement('img'); im.src=q.img; im.className='uploaded-preview'; qImageEl.appendChild(im); }
+  if(q.type === 'mcq'){
+    ['A','B','C','D','E'].forEach(letter=>{
+      const btn = document.createElement('button'); btn.className='secondary'; btn.style.display='block'; btn.style.width='100%'; btn.style.marginBottom='6px'; btn.innerText = letter + '. ' + (q.choices[letter]||''); btn.onclick = ()=>{ q._selected = letter; Array.from(qChoicesEl.children).forEach(x=>x.style.boxShadow=''); btn.style.boxShadow='0 0 0 3px rgba(11,116,222,0.12)'; };
+      qChoicesEl.appendChild(btn);
+    });
+  } else {
+    essayArea.style.display='block'; essayAnswer.value = q._answer || '';
+  }
+  timeLeft = q.time || (parseInt(timePerQ.value)||60); timeLeftEl.innerText = timeLeft; clearInterval(timerId); timerId = setInterval(()=>{ timeLeft--; timeLeftEl.innerText = timeLeft; if(timeLeft<=0){ clearInterval(timerId); autoSubmitAndNext(); } },1000);
+}
+
+async function autoSubmitAndNext(){ await submitCurrent(); nextQ(); }
+function collectAnswer(){ const q = questions[current]; if(q.type === 'mcq'){ return {examTitle: examTitle.value||'Ujian Resmi', studentId, qIndex: current+1, type:'mcq', question: q.text, selected: q._selected || '', answer:'', timeTaken: (q.time - timeLeft)}; } else { return {examTitle: examTitle.value||'Ujian Resmi', studentId, qIndex: current+1, type:'essay', question: q.text, selected:'', answer: essayAnswer.value||'', timeTaken: (q.time - timeLeft)}; } }
+
+async function submitCurrent(){ const payload = collectAnswer(); await sendAnswer(payload); }
+
+async function sendAnswer(payload){ const url = scriptUrlInput.value.trim(); if(!url){ console.warn('No endpoint set, skipping send', payload); return; } try{ const res = await fetch(url, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); const j = await res.json(); return j; }catch(e){ console.warn('Gagal mengirim jawaban', e); } }
+
+async function nextQ(){ clearInterval(timerId); questions[current]._selected=''; questions[current]._answer = essayAnswer.value||''; current++; if(current >= questions.length){ finishExam(); } else showQuestion(current); }
+
+async function finishExam(){ clearInterval(timerId); unbindExamListeners(); tryExitFullScreen(); await sendAnswer({examTitle: examTitle.value||'Ujian Resmi', studentId, qIndex:'end', type:'end', question:'', selected:'', answer:'', timeTaken:0, violations}); alert('Ujian selesai. Terima kasih.'); document.body.classList.remove('exam-active'); examScreen.style.display='none'; }
+
+async function tryEnterFullScreen(){ const el = document.documentElement; if(el.requestFullscreen) await el.requestFullscreen().catch(()=>{}); }
+async function tryExitFullScreen(){ if(document.fullscreenElement) await document.exitFullscreen().catch(()=>{}); }
+
+submitAns.addEventListener('click', async ()=>{ await submitCurrent(); nextQ(); });
+skipQ.addEventListener('click', async ()=>{ await submitCurrent(); nextQ(); });
+
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"})[ch]); }
+
+// init
+renderList();
+
+</script>
+</body>
+</html>
